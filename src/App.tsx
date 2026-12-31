@@ -1,0 +1,357 @@
+import { useEffect, useRef, useState } from 'react';
+import { Menu } from 'lucide-react';
+import { DashboardView } from './components/dashboard/DashboardView';
+import { AudioBooksEntryView } from './components/entries/AudioBooksEntryView';
+import { BooksEntryView } from './components/entries/BooksEntryView';
+import { FamilyEntryView } from './components/entries/FamilyEntryView';
+import { HabitsEntryView } from './components/entries/HabitsEntryView';
+import { HifzEntryView } from './components/entries/HifzEntryView';
+import { PrayersEntryView } from './components/entries/PrayersEntryView';
+import { SkillsEntryView } from './components/entries/SkillsEntryView';
+import { WeightEntryView } from './components/entries/WeightEntryView';
+import { Sidebar } from './components/layout/Sidebar';
+import { SettingsView } from './components/settings/SettingsView';
+import { createDemoPlannerData, createEmptyPlannerData } from './data/defaults';
+import { FamilyTab, HabitTab, NavSection, PLANNER_YEAR, PlannerData } from './types';
+import { BeforeInstallPromptEvent, isStandaloneMode } from './utils/pwa';
+import { StorageBackend, loadPlannerData, savePlannerData } from './utils/storage';
+
+const SECTION_TITLES: Record<NavSection, string> = {
+  dashboard: 'Dashboard',
+  books: 'Books Reading',
+  prayers: 'Daily Prayers',
+  hifz: 'Quran Hifz',
+  habits: 'Tahajjud · Walk · Dars',
+  audio: 'YouTube Audio Books',
+  weight: 'Weight Goal (75 kg)',
+  family: 'Family & Outings',
+  skills: 'Monthly New Skills',
+  settings: 'Backup & Settings',
+};
+
+export function App() {
+  const [data, setData] = useState<PlannerData>(() => createEmptyPlannerData());
+  const [loaded, setLoaded] = useState(false);
+  const [backend, setBackend] = useState<StorageBackend>('browser');
+  const [authRequired, setAuthRequired] = useState(false);
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandaloneMode());
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [realDataBackup, setRealDataBackup] = useState<PlannerData | null>(null);
+
+  const [active, setActive] = useState<NavSection>('dashboard');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('planner_2027_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  // Navigation context hints
+  const [navMonth, setNavMonth] = useState<number | undefined>(undefined);
+  const [navDate, setNavDate] = useState<string | undefined>(undefined);
+  const [navHabitTab, setNavHabitTab] = useState<HabitTab | undefined>(undefined);
+  const [navFamilyTab, setNavFamilyTab] = useState<FamilyTab | undefined>(undefined);
+
+  const saveTimerRef = useRef<number | null>(null);
+  const skipNextSaveRef = useRef(true);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('planner_2027_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
+
+  // Capture PWA install prompt
+  useEffect(() => {
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setIsInstalled(true);
+    }
+    setInstallPrompt(null);
+  };
+
+  const reloadFromApi = async () => {
+    const res = await loadPlannerData();
+    skipNextSaveRef.current = true;
+    setData(res.data);
+    setBackend(res.backend);
+    setAuthRequired(Boolean(res.authRequired));
+    setServerMessage(res.serverMessage || null);
+    setLoaded(true);
+  };
+
+  // Initial load from API or localStorage
+  useEffect(() => {
+    let activeFlag = true;
+    loadPlannerData().then((res) => {
+      if (!activeFlag) return;
+      skipNextSaveRef.current = true;
+      setData(res.data);
+      setBackend(res.backend);
+      setAuthRequired(Boolean(res.authRequired));
+      setServerMessage(res.serverMessage || null);
+      setLoaded(true);
+    });
+    return () => {
+      activeFlag = false;
+    };
+  }, []);
+
+  // Debounced auto-save (never overwrites real backend during demo preview)
+  useEffect(() => {
+    if (!loaded || isDemoMode) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    setSaveState('saving');
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      savePlannerData(data).then((res) => {
+        setBackend(res.backend);
+        if (typeof res.authRequired === 'boolean') {
+          setAuthRequired(res.authRequired);
+        }
+        setSaveState('saved');
+      });
+    }, 300);
+
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [data, loaded, isDemoMode]);
+
+  const handleNavigate = (
+    section: NavSection,
+    opts?: { month?: number; date?: string; habitTab?: HabitTab; familyTab?: FamilyTab }
+  ) => {
+    setNavMonth(opts?.month);
+    setNavDate(opts?.date);
+    setNavHabitTab(opts?.habitTab);
+    setNavFamilyTab(opts?.familyTab);
+    setActive(section);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleEnterDemo = () => {
+    if (isDemoMode) return;
+    setRealDataBackup(data);
+    setIsDemoMode(true);
+    setData(createDemoPlannerData());
+  };
+
+  const handleExitDemo = () => {
+    if (!isDemoMode) return;
+    skipNextSaveRef.current = true;
+    setIsDemoMode(false);
+    setData(realDataBackup || createEmptyPlannerData());
+    setRealDataBackup(null);
+  };
+
+  const handleUpdate = (patch: Partial<PlannerData>) => {
+    setData((prev) => ({
+      ...prev,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const handleImportData = (imported: PlannerData) => {
+    if (isDemoMode) {
+      setIsDemoMode(false);
+      setRealDataBackup(null);
+    }
+    setData(imported);
+  };
+
+  const handleResetAll = () => {
+    setIsDemoMode(false);
+    setRealDataBackup(null);
+    setData(createEmptyPlannerData());
+  };
+
+  if (!loaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-emeraldBrand-600 text-amberBrand-100 font-display font-extrabold flex items-center justify-center text-lg animate-pulse">
+            27
+          </div>
+          <div className="text-sm font-medium text-ink-muted">Loading {PLANNER_YEAR} Planner…</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex bg-canvas text-ink">
+      <Sidebar
+        active={active}
+        onSelect={(s) => handleNavigate(s)}
+        ownerName={data.ownerName}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode((v) => !v)}
+        backend={backend}
+        saveState={saveState}
+        isDemoMode={isDemoMode}
+        canInstallApp={Boolean(installPrompt) && !isInstalled}
+        onInstallApp={handleInstallApp}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile header bar */}
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-surface/95 backdrop-blur-sm border-b border-borderc">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="p-2 -ml-1 rounded-xl hover:bg-surface-muted text-ink"
+              aria-label="Open menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="font-display font-bold text-base text-ink truncate">
+              {SECTION_TITLES[active]}
+            </div>
+          </div>
+          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emeraldBrand-50 text-emeraldBrand-700 dark:bg-emeraldBrand-900/50 dark:text-emeraldBrand-200">
+            {PLANNER_YEAR}
+          </span>
+        </header>
+
+        {/* Main view container */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1440px] w-full mx-auto">
+          {active === 'dashboard' && (
+            <DashboardView
+              data={data}
+              isDemoMode={isDemoMode}
+              onEnterDemo={handleEnterDemo}
+              onExitDemo={handleExitDemo}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {active === 'books' && (
+            <BooksEntryView
+              books={data.books}
+              initialMonth={navMonth}
+              onChange={(books) => handleUpdate({ books })}
+            />
+          )}
+
+          {active === 'prayers' && (
+            <PrayersEntryView
+              prayers={data.prayers}
+              initialDate={navDate}
+              onChange={(prayers) => handleUpdate({ prayers })}
+            />
+          )}
+
+          {active === 'hifz' && (
+            <HifzEntryView
+              hifz={data.hifz}
+              onChange={(hifz) => handleUpdate({ hifz })}
+            />
+          )}
+
+          {active === 'habits' && (
+            <HabitsEntryView
+              tahajjud={data.tahajjud}
+              walks={data.walks}
+              dars={data.dars}
+              initialTab={navHabitTab}
+              initialMonth={navMonth}
+              onChangeTahajjud={(tahajjud) => handleUpdate({ tahajjud })}
+              onChangeWalks={(walks) => handleUpdate({ walks })}
+              onChangeDars={(dars) => handleUpdate({ dars })}
+            />
+          )}
+
+          {active === 'audio' && (
+            <AudioBooksEntryView
+              audioBooks={data.audioBooks}
+              onChange={(audioBooks) => handleUpdate({ audioBooks })}
+            />
+          )}
+
+          {active === 'weight' && (
+            <WeightEntryView
+              weight={data.weight}
+              onChange={(weight) => handleUpdate({ weight })}
+            />
+          )}
+
+          {active === 'family' && (
+            <FamilyEntryView
+              outings={data.outings}
+              parentVisits={data.parentVisits}
+              initialTab={navFamilyTab}
+              onChangeOutings={(outings) => handleUpdate({ outings })}
+              onChangeParentVisits={(parentVisits) => handleUpdate({ parentVisits })}
+            />
+          )}
+
+          {active === 'skills' && (
+            <SkillsEntryView
+              skills={data.skills}
+              initialMonth={navMonth}
+              onChange={(skills) => handleUpdate({ skills })}
+            />
+          )}
+
+          {active === 'settings' && (
+            <SettingsView
+              data={data}
+              backend={backend}
+              darkMode={darkMode}
+              isDemoMode={isDemoMode}
+              authRequired={authRequired}
+              serverMessage={serverMessage}
+              canInstallApp={Boolean(installPrompt) && !isInstalled}
+              isInstalled={isInstalled}
+              onInstallApp={handleInstallApp}
+              onReloadFromApi={reloadFromApi}
+              onToggleDark={() => setDarkMode((v) => !v)}
+              onUpdateOwnerName={(ownerName) => handleUpdate({ ownerName })}
+              onImportData={handleImportData}
+              onEnterDemo={handleEnterDemo}
+              onExitDemo={handleExitDemo}
+              onResetAll={handleResetAll}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default App;
