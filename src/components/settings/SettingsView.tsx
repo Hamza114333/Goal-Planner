@@ -584,13 +584,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="p-4 rounded-xl border border-borderc bg-canvas space-y-2.5">
-            <div className="text-sm font-semibold text-ink">Android APK</div>
+            <div className="text-sm font-semibold text-ink">Android APK (with Home Screen Widget)</div>
             <p className="text-xs text-ink-muted">
-              {apkUrl
-                ? 'Download and install the Android APK package directly.'
-                : 'No APK file is configured yet. Once you provide your APK file or release URL, set VITE_APK_URL to enable direct download.'}
+              {isNativeApk
+                ? 'Running inside the Goal Planner Android APK with native Home Screen Widget support.'
+                : 'Download and install the Android APK (~3.1 MB) to add the live Goal Planner Dashboard widget to your phone home screen.'}
             </p>
-            {apkUrl ? (
+            {isNativeApk ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emeraldBrand-50 text-emeraldBrand-700 dark:bg-emeraldBrand-900/40 dark:text-emeraldBrand-200 text-[11px] font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Android APK Active
+              </span>
+            ) : (
               <a
                 href={apkUrl}
                 download
@@ -599,10 +604,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Download className="w-3.5 h-3.5" />
                 Download Android APK
               </a>
-            ) : (
-              <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface-muted text-ink-muted text-[11px] font-semibold">
-                Pending APK upload
-              </span>
             )}
           </div>
         </div>

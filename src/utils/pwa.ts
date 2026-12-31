@@ -6,9 +6,15 @@ export interface BeforeInstallPromptEvent extends Event {
 
 export type InstallPlatform = 'ios-safari' | 'ios-other' | 'android' | 'desktop';
 
+export const DEFAULT_APK_URL =
+  'https://github.com/Hamza114333/Goal-Planner/releases/download/android-latest/goal-planner-2027.apk';
+
 export function getApkDownloadUrl(): string {
   const configured = import.meta.env.VITE_APK_URL;
-  return typeof configured === 'string' ? configured.trim() : '';
+  if (typeof configured === 'string' && configured.trim()) {
+    return configured.trim();
+  }
+  return DEFAULT_APK_URL;
 }
 
 export function triggerApkDownload(url: string): boolean {
