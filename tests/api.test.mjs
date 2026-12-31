@@ -121,6 +121,44 @@ test('validatePlannerPayload accepts valid payload and rejects malformed ones', 
   );
   assert.equal(badWeight.valid, false);
   assert.ok(badWeight.details.length >= 3);
+
+  const validWithExtras = validatePlannerPayload(
+    makeValidPlannerPayload({
+      reminder: {
+        enabled: true,
+        time: '20:30',
+        smartByTime: true,
+        browserNotifications: false,
+        fields: ['prayers', 'hifz', 'books', 'habits', 'weight'],
+      },
+      pinnedWidgets: ['overall', 'prayers', 'hifz'],
+    })
+  );
+  assert.equal(validWithExtras.valid, true);
+
+  const emptyWidgets = validatePlannerPayload(makeValidPlannerPayload({ pinnedWidgets: [] }));
+  assert.equal(emptyWidgets.valid, true);
+
+  const badReminder = validatePlannerPayload(
+    makeValidPlannerPayload({
+      reminder: {
+        enabled: true,
+        time: '25:99',
+        smartByTime: true,
+        browserNotifications: false,
+        fields: ['unknown'],
+      },
+    })
+  );
+  assert.equal(badReminder.valid, false);
+  assert.ok(badReminder.details.some((d) => d.includes('reminder.time')));
+  assert.ok(badReminder.details.some((d) => d.includes('reminder.fields')));
+
+  const badWidgets = validatePlannerPayload(
+    makeValidPlannerPayload({ pinnedWidgets: ['overall', 'not_real'] })
+  );
+  assert.equal(badWidgets.valid, false);
+  assert.ok(badWidgets.details.some((d) => d.includes('pinnedWidgets')));
 });
 
 test('health endpoint handles unconfigured, healthy MongoDB, degraded MongoDB, and invalid methods', async () => {

@@ -1,4 +1,6 @@
 import {
+  createDefaultPinnedWidgets,
+  createDefaultReminderSettings,
   createEmptyAudioBooks,
   createEmptyHifz,
   createEmptyPlannerData,
@@ -6,12 +8,57 @@ import {
 } from '../data/defaults';
 import {
   DEFAULT_TARGET_WEIGHT_KG,
+  DashboardWidgetKey,
   HIFZ_TARGET_PARAS,
   PAGES_PER_PARA,
   PlannerData,
+  ReminderFieldKey,
+  ReminderSettings,
   SkillStatus,
   TARGET_AUDIO_BOOKS,
 } from '../types';
+
+const VALID_WIDGET_KEYS: DashboardWidgetKey[] = [
+  'overall',
+  'prayers',
+  'hifz',
+  'books',
+  'habits',
+  'audio',
+  'weight',
+  'family',
+  'skills',
+];
+
+function normalizePinnedWidgets(raw: unknown): DashboardWidgetKey[] {
+  if (!Array.isArray(raw)) return createDefaultPinnedWidgets();
+  return Array.from(
+    new Set(raw.filter((k): k is DashboardWidgetKey => VALID_WIDGET_KEYS.includes(k as DashboardWidgetKey)))
+  );
+}
+
+const VALID_REMINDER_FIELDS: ReminderFieldKey[] = ['prayers', 'hifz', 'books', 'habits', 'weight'];
+
+function normalizeReminder(raw: unknown): ReminderSettings {
+  const def = createDefaultReminderSettings();
+  if (!raw || typeof raw !== 'object') return def;
+  const r = raw as Partial<ReminderSettings>;
+  const timeValid = typeof r.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time);
+  const fields = Array.isArray(r.fields)
+    ? r.fields.filter((f): f is ReminderFieldKey => VALID_REMINDER_FIELDS.includes(f as ReminderFieldKey))
+    : def.fields;
+  const uniqueFields = Array.from(new Set(fields));
+  return {
+    enabled: typeof r.enabled === 'boolean' ? r.enabled : def.enabled,
+    time: timeValid ? r.time! : def.time,
+    smartByTime: typeof r.smartByTime === 'boolean' ? r.smartByTime : def.smartByTime,
+    browserNotifications:
+      typeof r.browserNotifications === 'boolean'
+        ? r.browserNotifications
+        : def.browserNotifications,
+    fields: uniqueFields.length > 0 ? uniqueFields : def.fields,
+  };
+}
 
 const LS_KEY = 'planner_2027_data_v1';
 const API_TOKEN_KEY = 'planner_2027_api_token';
@@ -159,6 +206,8 @@ export function normalizePlannerData(raw: unknown): PlannerData {
     outings: Array.isArray(r.outings) ? r.outings : [],
     parentVisits: Array.isArray(r.parentVisits) ? r.parentVisits : [],
     skills,
+    reminder: normalizeReminder(r.reminder),
+    pinnedWidgets: normalizePinnedWidgets(r.pinnedWidgets),
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date().toISOString(),
   };
 }

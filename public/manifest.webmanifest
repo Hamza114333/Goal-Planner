@@ -32,5 +32,35 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily Check-In",
+      "short_name": "Check-In",
+      "description": "Open step-by-step daily entry for prayers, Quran, reading & habits",
+      "url": "/?checkin=1",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Daily Prayers",
+      "short_name": "Prayers",
+      "description": "Log today's 5 daily prayers",
+      "url": "/?section=prayers",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Quran Hifz",
+      "short_name": "Hifz",
+      "description": "Update Quran Hifz pages",
+      "url": "/?section=hifz",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Books Reading",
+      "short_name": "Reading",
+      "description": "Log book reading pages",
+      "url": "/?section=books",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

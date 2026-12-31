@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Download } from 'lucide-react';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { AudioBooksEntryView } from './components/entries/AudioBooksEntryView';
@@ -11,9 +11,24 @@ import { SkillsEntryView } from './components/entries/SkillsEntryView';
 import { WeightEntryView } from './components/entries/WeightEntryView';
 import { Sidebar } from './components/layout/Sidebar';
 import { InstallAppModal } from './components/pwa/InstallAppModal';
+import { DailyCheckInModal } from './components/reminder/DailyCheckInModal';
 import { SettingsView } from './components/settings/SettingsView';
-import { createDemoPlannerData, createEmptyPlannerData } from './data/defaults';
-import { FamilyTab, HabitTab, NavSection, PLANNER_YEAR, PlannerData } from './types';
+import { ProgressWidgetCard, isValidWidgetKey } from './components/widgets/ProgressWidgetCard';
+import { getOverallDashboardMetrics } from './utils/calculations';
+import {
+  createDefaultReminderSettings,
+  createDemoPlannerData,
+  createEmptyPlannerData,
+} from './data/defaults';
+import {
+  DashboardWidgetKey,
+  FamilyTab,
+  HabitTab,
+  NavSection,
+  PLANNER_YEAR,
+  PlannerData,
+  ReminderSettings,
+} from './types';
 import {
   BeforeInstallPromptEvent,
   detectInstallPlatform,
@@ -23,6 +38,13 @@ import {
   shouldAutoShowInstallBanner,
   triggerApkDownload,
 } from './utils/pwa';
+import {
+  clearReminderStateToday,
+  markReminderDoneToday,
+  shouldTriggerReminderNow,
+  showReminderNotification,
+  snoozeReminder,
+} from './utils/reminder';
 import { StorageBackend, loadPlannerData, savePlannerData } from './utils/storage';
 
 const SECTION_TITLES: Record<NavSection, string> = {
@@ -50,6 +72,17 @@ export function App() {
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [apkDownloadStarted, setApkDownloadStarted] = useState(false);
   const [showAutoPrompt, setShowAutoPrompt] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [standaloneWidgetKey, setStandaloneWidgetKey] = useState<DashboardWidgetKey | null>(() => {
+    try {
+      const w = new URLSearchParams(window.location.search).get('widget');
+      return isValidWidgetKey(w) ? w : null;
+    } catch {
+      return null;
+    }
+  });
+  const reminderSettings: ReminderSettings = data.reminder || createDefaultReminderSettings();
+  const widgetMetrics = useMemo(() => getOverallDashboardMetrics(data), [data]);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [realDataBackup, setRealDataBackup] = useState<PlannerData | null>(null);
 
@@ -223,6 +256,71 @@ export function App() {
     setRealDataBackup(null);
   };
 
+  // Handle PWA shortcut deep links (?section=prayers, ?checkin=1)
+  useEffect(() => {
+    if (!loaded || standaloneWidgetKey) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sec = params.get('section') as NavSection | null;
+      if (sec && sec in SECTION_TITLES) {
+        setActive(sec);
+      }
+      if (params.get('checkin') === '1') {
+        setCheckInOpen(true);
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+  }, [loaded, standaloneWidgetKey]);
+
+  // Daily Check-In reminder scheduler (checks on load, every 20s, and on tab focus)
+  useEffect(() => {
+    if (!loaded || isDemoMode || !reminderSettings.enabled) return;
+
+    const checkReminder = () => {
+      if (checkInOpen) return;
+      if (shouldTriggerReminderNow(reminderSettings, new Date())) {
+        setCheckInOpen(true);
+        showReminderNotification(reminderSettings, () => setCheckInOpen(true));
+      }
+    };
+
+    checkReminder();
+    const interval = window.setInterval(checkReminder, 20_000);
+    const onFocus = () => checkReminder();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [loaded, isDemoMode, reminderSettings, checkInOpen]);
+
+  const handleOpenCheckIn = (isTest = false) => {
+    if (isTest) {
+      clearReminderStateToday();
+      showReminderNotification(reminderSettings, () => setCheckInOpen(true));
+    }
+    setCheckInOpen(true);
+  };
+
+  const handleSaveCheckIn = (patch: Partial<PlannerData>) => {
+    handleUpdate(patch);
+    markReminderDoneToday();
+    setCheckInOpen(false);
+  };
+
+  const handleSnoozeReminder = () => {
+    snoozeReminder(15);
+    setCheckInOpen(false);
+  };
+
+  const handleSkipReminderToday = () => {
+    markReminderDoneToday();
+    setCheckInOpen(false);
+  };
+
   const handleUpdate = (patch: Partial<PlannerData>) => {
     setData((prev) => ({
       ...prev,
@@ -258,6 +356,41 @@ export function App() {
     );
   }
 
+  // Standalone single-goal widget view (/?widget=prayers, /?widget=overall, etc.)
+  if (standaloneWidgetKey) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-canvas text-ink p-4 gap-4">
+        <ProgressWidgetCard
+          widgetKey={standaloneWidgetKey}
+          data={data}
+          metrics={widgetMetrics}
+          standalone
+          onOpen={(section) => {
+            setStandaloneWidgetKey(null);
+            setActive(section);
+            window.history.replaceState({}, '', '/');
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => handleOpenCheckIn(false)}
+          className="px-4 py-2 rounded-xl bg-emeraldBrand-600 text-white text-xs font-semibold hover:bg-emeraldBrand-700"
+        >
+          Log Daily Check-In
+        </button>
+        <DailyCheckInModal
+          open={checkInOpen}
+          data={data}
+          settings={reminderSettings}
+          onSave={handleSaveCheckIn}
+          onSnooze={handleSnoozeReminder}
+          onSkipToday={handleSkipReminderToday}
+          onClose={() => setCheckInOpen(false)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-canvas text-ink">
       <Sidebar
@@ -270,6 +403,9 @@ export function App() {
         saveState={saveState}
         isDemoMode={isDemoMode}
         isInstalled={isInstalled}
+        reminderEnabled={reminderSettings.enabled}
+        reminderTime={reminderSettings.time}
+        onOpenCheckIn={() => handleOpenCheckIn(false)}
         onInstallApp={handleInstallApp}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -319,6 +455,7 @@ export function App() {
               isDemoMode={isDemoMode}
               onEnterDemo={handleEnterDemo}
               onExitDemo={handleExitDemo}
+              onUpdateWidgets={(pinnedWidgets) => handleUpdate({ pinnedWidgets })}
               onNavigate={handleNavigate}
             />
           )}
@@ -402,6 +539,9 @@ export function App() {
               canInstallApp={Boolean(installPrompt) && !isInstalled}
               isInstalled={isInstalled}
               onInstallApp={handleInstallApp}
+              onUpdateReminder={(reminder) => handleUpdate({ reminder })}
+              onUpdateWidgets={(pinnedWidgets) => handleUpdate({ pinnedWidgets })}
+              onOpenCheckIn={handleOpenCheckIn}
               onReloadFromApi={reloadFromApi}
               onToggleDark={() => setDarkMode((v) => !v)}
               onUpdateOwnerName={(ownerName) => handleUpdate({ ownerName })}
@@ -511,6 +651,16 @@ export function App() {
         apkDownloadStarted={apkDownloadStarted}
         onPromptInstall={handlePromptNativeInstall}
         onDownloadApk={handleDownloadApk}
+      />
+
+      <DailyCheckInModal
+        open={checkInOpen}
+        data={data}
+        settings={reminderSettings}
+        onSave={handleSaveCheckIn}
+        onSnooze={handleSnoozeReminder}
+        onSkipToday={handleSkipReminderToday}
+        onClose={() => setCheckInOpen(false)}
       />
     </div>
   );

@@ -15,6 +15,20 @@ const REQUIRED_ARRAY_FIELDS = [
   'skills',
 ];
 
+const VALID_REMINDER_FIELDS = new Set(['prayers', 'hifz', 'books', 'habits', 'weight']);
+const VALID_WIDGET_KEYS = new Set([
+  'overall',
+  'prayers',
+  'hifz',
+  'books',
+  'habits',
+  'audio',
+  'weight',
+  'family',
+  'skills',
+]);
+const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -97,6 +111,42 @@ export function validatePlannerPayload(raw) {
     }
     if (!Array.isArray(logs)) {
       details.push('weight.logs must be an array');
+    }
+  }
+
+  if (raw.reminder !== undefined) {
+    if (!isPlainObject(raw.reminder)) {
+      details.push('reminder must be an object when provided');
+    } else {
+      const rem = raw.reminder;
+      if (typeof rem.enabled !== 'boolean') {
+        details.push('reminder.enabled must be a boolean');
+      }
+      if (typeof rem.time !== 'string' || !TIME_HHMM_RE.test(rem.time)) {
+        details.push('reminder.time must be a valid HH:MM 24-hour string');
+      }
+      if (typeof rem.smartByTime !== 'boolean') {
+        details.push('reminder.smartByTime must be a boolean');
+      }
+      if (typeof rem.browserNotifications !== 'boolean') {
+        details.push('reminder.browserNotifications must be a boolean');
+      }
+      if (
+        !Array.isArray(rem.fields) ||
+        rem.fields.length === 0 ||
+        !rem.fields.every((f) => typeof f === 'string' && VALID_REMINDER_FIELDS.has(f))
+      ) {
+        details.push('reminder.fields must be a non-empty array of valid reminder step keys');
+      }
+    }
+  }
+
+  if (raw.pinnedWidgets !== undefined) {
+    if (
+      !Array.isArray(raw.pinnedWidgets) ||
+      !raw.pinnedWidgets.every((k) => typeof k === 'string' && VALID_WIDGET_KEYS.has(k))
+    ) {
+      details.push('pinnedWidgets must be an array of valid widget keys when provided');
     }
   }
 

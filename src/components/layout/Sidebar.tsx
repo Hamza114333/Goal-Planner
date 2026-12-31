@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlarmClock,
   BookOpen,
   CalendarHeart,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { NavSection, PLANNER_YEAR } from '../../types';
+import { formatTime12h } from '../../utils/reminder';
 import { StorageBackend } from '../../utils/storage';
 
 interface SidebarProps {
@@ -29,6 +31,9 @@ interface SidebarProps {
   saveState: 'idle' | 'saving' | 'saved';
   isDemoMode: boolean;
   isInstalled: boolean;
+  reminderEnabled: boolean;
+  reminderTime: string;
+  onOpenCheckIn: () => void;
   onInstallApp: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -104,6 +109,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   saveState,
   isDemoMode,
   isInstalled,
+  reminderEnabled,
+  reminderTime,
+  onOpenCheckIn,
   onInstallApp,
   mobileOpen,
   onCloseMobile,
@@ -165,6 +173,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               );
             })}
+            <button
+              onClick={() => {
+                onOpenCheckIn();
+                onCloseMobile();
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-emeraldBrand-50 text-emeraldBrand-800 dark:bg-emeraldBrand-900/40 dark:text-emeraldBrand-100 border border-emeraldBrand-200/80 dark:border-emeraldBrand-700/60 hover:opacity-95 transition-all"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <AlarmClock className="w-[18px] h-[18px] text-emeraldBrand-600 dark:text-emeraldBrand-200 shrink-0" />
+                <span className="truncate">Daily Check-In</span>
+              </span>
+              {reminderEnabled && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emeraldBrand-600 text-white shrink-0">
+                  {formatTime12h(reminderTime)}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -197,6 +222,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               );
             })}
+            <button
+              onClick={() => {
+                onOpenCheckIn();
+                onCloseMobile();
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium bg-emeraldBrand-50 text-emeraldBrand-800 dark:bg-emeraldBrand-900/40 dark:text-emeraldBrand-100 border border-emeraldBrand-200/80 dark:border-emeraldBrand-700/60 hover:opacity-95 transition-all"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <AlarmClock className="w-[18px] h-[18px] text-emeraldBrand-600 dark:text-emeraldBrand-200 shrink-0" />
+                <span className="truncate">Daily Check-In</span>
+              </span>
+              {reminderEnabled && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emeraldBrand-600 text-white shrink-0">
+                  {formatTime12h(reminderTime)}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 

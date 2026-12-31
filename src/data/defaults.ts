@@ -2,6 +2,7 @@ import {
   AudioBook,
   BOOK_COLORS,
   DEFAULT_TARGET_WEIGHT_KG,
+  DashboardWidgetKey,
   HIFZ_TARGET_PARAS,
   HifzPara,
   JUZ_NAMES,
@@ -10,10 +11,25 @@ import {
   PRAYER_KEYS,
   PlannerData,
   PrayerDayLog,
+  ReminderSettings,
   SKILLS_PER_MONTH,
   SkillEntry,
   TARGET_AUDIO_BOOKS,
 } from '../types';
+
+export function createDefaultReminderSettings(): ReminderSettings {
+  return {
+    enabled: false,
+    time: '20:00',
+    smartByTime: true,
+    browserNotifications: false,
+    fields: ['prayers', 'hifz', 'books', 'habits', 'weight'],
+  };
+}
+
+export function createDefaultPinnedWidgets(): DashboardWidgetKey[] {
+  return ['overall', 'prayers', 'hifz', 'books'];
+}
 import { formatDateISO, getDaysInMonth } from '../utils/dates';
 
 export function createEmptyHifz(): HifzPara[] {
@@ -83,6 +99,8 @@ export function createEmptyPlannerData(): PlannerData {
     outings: [],
     parentVisits: [],
     skills: createEmptySkills(),
+    reminder: createDefaultReminderSettings(),
+    pinnedWidgets: createDefaultPinnedWidgets(),
     updatedAt: new Date().toISOString(),
   };
 }

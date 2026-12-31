@@ -8,7 +8,9 @@ import {
   Headphones,
   Heart,
   Home,
+  LayoutGrid,
   MoonStar,
+  Plus,
   Scale,
   ScrollText,
   Sparkles,
@@ -29,6 +31,7 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  DashboardWidgetKey,
   FamilyTab,
   HabitTab,
   MONTH_NAMES,
@@ -50,6 +53,8 @@ import {
 import { formatDisplayDate } from '../../utils/dates';
 import { ProgressRing } from '../ui/ProgressRing';
 import { SectionCard, SectionHeader } from '../ui/SectionCard';
+import { createDefaultPinnedWidgets } from '../../data/defaults';
+import { ProgressWidgetCard, WIDGET_CATALOG } from '../widgets/ProgressWidgetCard';
 import { HabitMiniYearGrid } from './HabitMiniYearGrid';
 import { PrayerHeatmap } from './PrayerHeatmap';
 
@@ -58,6 +63,7 @@ interface DashboardViewProps {
   isDemoMode: boolean;
   onEnterDemo: () => void;
   onExitDemo: () => void;
+  onUpdateWidgets: (widgets: DashboardWidgetKey[]) => void;
   onNavigate: (
     section: NavSection,
     opts?: { month?: number; date?: string; habitTab?: HabitTab; familyTab?: FamilyTab }
@@ -78,9 +84,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   isDemoMode,
   onEnterDemo,
   onExitDemo,
+  onUpdateWidgets,
   onNavigate,
 }) => {
   const [prayerScope, setPrayerScope] = useState<'all' | number>('all');
+  const [editingWidgets, setEditingWidgets] = useState(false);
+  const pinnedWidgets = data.pinnedWidgets ?? createDefaultPinnedWidgets();
+
+  const toggleWidget = (key: DashboardWidgetKey) => {
+    const exists = pinnedWidgets.includes(key);
+    onUpdateWidgets(
+      exists ? pinnedWidgets.filter((k) => k !== key) : [...pinnedWidgets, key]
+    );
+  };
 
   const metrics = useMemo(() => getOverallDashboardMetrics(data), [data]);
   const prayerView = useMemo(
@@ -123,6 +139,71 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Pinned Home Screen Widgets */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-ink-muted">
+            <LayoutGrid className="w-3.5 h-3.5 text-emeraldBrand-600" />
+            <span>Pinned Progress Widgets</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditingWidgets((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              editingWidgets
+                ? 'bg-emeraldBrand-600 text-white border-emeraldBrand-600'
+                : 'bg-surface border-borderc text-ink hover:bg-surface-muted'
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {editingWidgets ? 'Done Editing' : 'Add / Customize Widgets'}
+          </button>
+        </div>
+
+        {editingWidgets && (
+          <div className="p-3.5 rounded-2xl bg-surface border border-borderc flex flex-wrap gap-2">
+            {WIDGET_CATALOG.map((item) => {
+              const pinned = pinnedWidgets.includes(item.key);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => toggleWidget(item.key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                    pinned
+                      ? 'bg-emeraldBrand-50 border-emeraldBrand-300 text-emeraldBrand-800 dark:bg-emeraldBrand-900/40 dark:border-emeraldBrand-700 dark:text-emeraldBrand-100'
+                      : 'bg-canvas border-borderc text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <span>{pinned ? '✓' : '+'}</span>
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {pinnedWidgets.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            {pinnedWidgets.map((wKey) => (
+              <ProgressWidgetCard
+                key={wKey}
+                widgetKey={wKey}
+                data={data}
+                metrics={metrics}
+                editing={editingWidgets}
+                onRemove={() => toggleWidget(wKey)}
+                onOpen={(section) => onNavigate(section)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-borderc bg-surface/60 px-4 py-5 text-center text-xs text-ink-muted">
+            No widgets pinned yet. Click <strong>Add / Customize Widgets</strong> above to pin your Dashboard or any progress goal here.
+          </div>
+        )}
+      </section>
 
       {/* Executive Hero */}
       <section className="relative overflow-hidden rounded-3xl bg-surface border border-borderc shadow-card p-6 sm:p-8 hero-lattice">

@@ -207,6 +207,27 @@ export interface SkillEntry {
   updatedAt?: string;
 }
 
+export type ReminderFieldKey = 'prayers' | 'hifz' | 'books' | 'habits' | 'weight';
+
+export interface ReminderSettings {
+  enabled: boolean;
+  time: string; // HH:MM (24-hour format)
+  smartByTime: boolean;
+  browserNotifications: boolean;
+  fields: ReminderFieldKey[];
+}
+
+export type DashboardWidgetKey =
+  | 'overall'
+  | 'prayers'
+  | 'hifz'
+  | 'books'
+  | 'habits'
+  | 'audio'
+  | 'weight'
+  | 'family'
+  | 'skills';
+
 export interface PlannerData {
   version: 1;
   year: number;
@@ -222,6 +243,8 @@ export interface PlannerData {
   outings: OutingEntry[];
   parentVisits: ParentVisitEntry[];
   skills: SkillEntry[];
+  reminder?: ReminderSettings;
+  pinnedWidgets?: DashboardWidgetKey[];
   updatedAt: string;
 }
 
