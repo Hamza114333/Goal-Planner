@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import {
   handleDataRequest,
   handleHealthRequest,
+  handleWidgetRequest,
   nodeRequestToWebRequest,
   sendWebResponseToNode,
 } from './api/_lib/planner-api.mjs';
@@ -18,7 +19,7 @@ function plannerApiPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url || '/';
         const pathname = rawUrl.split('?')[0];
-        if (pathname !== '/api/health' && pathname !== '/api/data') {
+        if (pathname !== '/api/health' && pathname !== '/api/data' && pathname !== '/api/widget') {
           next();
           return;
         }
@@ -33,6 +34,8 @@ function plannerApiPlugin(): Plugin {
           const webRes =
             pathname === '/api/health'
               ? await handleHealthRequest(webReq, opts)
+              : pathname === '/api/widget'
+              ? await handleWidgetRequest(webReq, opts)
               : await handleDataRequest(webReq, opts);
           await sendWebResponseToNode(res, webRes);
         } catch (err) {

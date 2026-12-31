@@ -8,8 +8,10 @@ import {
   MAX_PAYLOAD_BYTES,
   handleDataRequest,
   handleHealthRequest,
+  handleWidgetRequest,
   validatePlannerPayload,
 } from '../api/_lib/planner-api.mjs';
+import { computeWidgetSummary } from '../api/_lib/widget-summary.mjs';
 import {
   createLocalFileStore,
   createMongoStore,
@@ -348,6 +350,83 @@ test('data endpoint supports MongoDB CRUD, validation, size caps, methods, and a
   assert.equal(headerOkRes.status, 200);
 });
 
+test('widget summary endpoint computes accurate metrics and enforces auth', async () => {
+  const sample = makeValidPlannerPayload({
+    ownerName: 'Hamza 2027',
+    books: [
+      {
+        id: 'b1',
+        month: 1,
+        title: 'Book 1',
+        author: 'A',
+        totalPages: 200,
+        color: '#0F6E56',
+        logs: [{ id: 'l1', date: '2027-01-05', pagesAdded: 200 }],
+      },
+    ],
+    prayers: {
+      '2027-01-01': { fajr: 'jamaah', dhuhr: 'prayed', asr: 'jamaah', maghrib: 'prayed', isha: 'jamaah' },
+    },
+    hifz: [
+      {
+        id: 'h1',
+        slot: 1,
+        paraNumber: 30,
+        title: 'Amma',
+        pages: Array(18).fill('memorized'),
+        notes: '',
+      },
+    ],
+    weight: {
+      startKg: 85,
+      targetKg: 75,
+      logs: [{ id: 'w1', date: '2027-01-10', weightKg: 80 }],
+    },
+    tahajjud: [{ id: 't1', date: '2027-01-01' }],
+    walks: [{ id: 'wk1', date: '2027-01-01' }],
+    dars: [{ id: 'd1', date: '2027-01-02' }],
+  });
+
+  const computed = computeWidgetSummary(sample, new Date('2027-01-01T10:00:00Z'));
+  assert.equal(computed.booksCompleted, 1);
+  assert.equal(computed.pagesRead, 200);
+  assert.equal(computed.prayersPercent, 100);
+  assert.equal(computed.jamaahCount, 3);
+  assert.equal(computed.hifzPages, 18);
+  assert.equal(computed.hifzPercent, 10);
+  assert.equal(computed.weightCurrentKg, 80);
+  assert.equal(computed.weightPercent, 50);
+  assert.equal(computed.tahajjudNights, 1);
+  assert.equal(computed.walkDays, 1);
+  assert.equal(computed.darsSessions, 1);
+
+  const mockClient = createMockMongoClient();
+  const store = createMongoStore({
+    clientProvider: async () => mockClient,
+    dbName: 'goplanner',
+  });
+  await store.write(sample);
+
+  const res = await handleWidgetRequest(new Request('http://localhost/api/widget'), { env: {}, store });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.exists, true);
+  assert.equal(body.summary.booksCompleted, 1);
+
+  const unauth = await handleWidgetRequest(new Request('http://localhost/api/widget'), {
+    env: { API_ACCESS_TOKEN: 'secret-xyz' },
+    store,
+  });
+  assert.equal(unauth.status, 401);
+
+  const badMethod = await handleWidgetRequest(
+    new Request('http://localhost/api/widget', { method: 'POST' }),
+    { env: {}, store }
+  );
+  assert.equal(badMethod.status, 405);
+});
+
 test('local file store persists atomically in isolated temp directory', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'goal-planner-store-'));
   try {
@@ -443,6 +522,13 @@ test('spawned server.mjs serves API, PWA manifest, service worker, and SPA fallb
     const spaRes = await fetch(`${baseUrl}/dashboard`);
     assert.equal(spaRes.status, 200);
     assert.match(await spaRes.text(), /Goal Planner/);
+
+    const widgetRes = await fetch(`${baseUrl}/api/widget`);
+    assert.equal(widgetRes.status, 200);
+    const widgetJson = await widgetRes.json();
+    assert.equal(widgetJson.ok, true);
+    assert.equal(widgetJson.summary.hifzTotal, 180);
+    assert.equal(widgetJson.summary.booksTotal, 12);
   } finally {
     child.kill();
     await new Promise((resolve) => child.once('exit', resolve));

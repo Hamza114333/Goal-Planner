@@ -21,6 +21,11 @@ import {
 import { createDefaultPinnedWidgets, createDefaultReminderSettings } from '../../data/defaults';
 import { DashboardWidgetKey, PlannerData, ReminderFieldKey, ReminderSettings } from '../../types';
 import { WIDGET_CATALOG } from '../widgets/ProgressWidgetCard';
+import {
+  canPinAndroidWidget,
+  isNativeAndroidApp,
+  pinAndroidDashboardWidget,
+} from '../../utils/nativeAndroid';
 import { getApkDownloadUrl, isIosDevice } from '../../utils/pwa';
 import {
   REMINDER_FIELD_OPTIONS,
@@ -111,6 +116,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
   const apkUrl = getApkDownloadUrl();
   const isIos = isIosDevice();
+  const isNativeApk = isNativeAndroidApp();
+  const canPinWidget = canPinAndroidWidget();
 
   const toggleReminderField = (key: ReminderFieldKey) => {
     const exists = reminder.fields.includes(key);
@@ -440,16 +447,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Home Screen Widgets & Shortcuts */}
       <SectionCard className="space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-sapphire-50 text-sapphire-600 dark:bg-sapphire-900/30 dark:text-sapphire-100 flex items-center justify-center">
-            <LayoutGrid className="w-5 h-5" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-sapphire-50 text-sapphire-600 dark:bg-sapphire-900/30 dark:text-sapphire-100 flex items-center justify-center">
+              <LayoutGrid className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display font-bold text-lg text-ink">Mobile Home Screen Widget</h2>
+              <p className="text-xs text-ink-muted">
+                Add the live <strong>Goal Planner Dashboard</strong> progress widget straight onto your Android phone&apos;s home screen (Overall %, Prayers, Hifz, Books &amp; Weight).
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-display font-bold text-lg text-ink">Home Screen Widgets &amp; Shortcuts</h2>
-            <p className="text-xs text-ink-muted">
-              Pin your Dashboard or any goal progress card on top of the app home screen, or open/save a dedicated widget link on your phone&apos;s home screen.
-            </p>
+          {isNativeApk && canPinWidget && (
+            <button
+              type="button"
+              onClick={() => {
+                const ok = pinAndroidDashboardWidget();
+                setStatusMsg(
+                  ok
+                    ? 'Opened Android widget prompt — tap "Add to Home screen" to place it!'
+                    : 'Long-press your phone home screen → Widgets → Goal Planner Dashboard.'
+                );
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emeraldBrand-600 text-white text-xs font-semibold hover:bg-emeraldBrand-700 shadow-sm"
+            >
+              <Smartphone className="w-4 h-4" />
+              Add Widget to Phone Home Screen
+            </button>
+          )}
+        </div>
+
+        <div className="p-3.5 rounded-xl border border-emeraldBrand-200 dark:border-emeraldBrand-700/60 bg-emeraldBrand-50/70 dark:bg-emeraldBrand-900/30 text-xs text-ink space-y-1">
+          <div className="font-semibold">
+            {isNativeApk
+              ? 'How to add the real widget on your Android phone home screen:'
+              : 'Real Android Home Screen Widget (via Goal Planner APK):'}
           </div>
+          <p className="text-ink-muted">
+            {isNativeApk
+              ? 'Tap "Add Widget to Phone Home Screen" above, OR long-press any empty space on your phone home screen → Widgets → Goal Planner 2027 → drag "Goal Planner Dashboard" onto your home screen.'
+              : 'Browsers block websites from adding real OS home-screen widgets. Install the Goal Planner Android APK below, then long-press your phone home screen → Widgets → Goal Planner 2027 → "Goal Planner Dashboard" (or tap the 1-click button inside the APK).'}
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">

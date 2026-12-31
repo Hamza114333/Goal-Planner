@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { StorageNotConfiguredError, resolveStore } from './store.mjs';
+import { computeWidgetSummary } from './widget-summary.mjs';
 
 export const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024; // 4 MB (under Vercel 4.5 MB limit)
 
@@ -394,6 +395,65 @@ export async function handleDataRequest(request, options = {}) {
     }
     console.error('Failed to save planner data:', err?.code || err?.message || err);
     return jsonResponse({ ok: false, error: 'Failed to save planner data' }, 500);
+  }
+}
+
+export async function handleWidgetRequest(request, options = {}) {
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, { Allow: 'GET, HEAD' });
+  }
+
+  const env = options.env || process.env;
+  const auth = checkAuthorization(request, env);
+  if (!auth.authorized) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'Unauthorized: valid API access token required',
+        code: 'AUTH_REQUIRED',
+      },
+      401
+    );
+  }
+
+  const store = options.store || resolveStore(options);
+  if (store.type === 'unconfigured') {
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'External database is not configured. Set MONGODB_URI in your environment variables.',
+        code: 'STORAGE_NOT_CONFIGURED',
+        storage: 'unconfigured',
+      },
+      503
+    );
+  }
+
+  try {
+    const result = await store.read();
+    const summary = computeWidgetSummary(result.exists ? result.data : {});
+    if (method === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return jsonResponse(
+      {
+        ok: true,
+        exists: result.exists,
+        storage: store.type,
+        summary,
+      },
+      200
+    );
+  } catch (err) {
+    if (err instanceof StorageNotConfiguredError) {
+      return jsonResponse(
+        { ok: false, error: err.message, code: err.code, storage: 'unconfigured' },
+        503
+      );
+    }
+    console.error('Failed to read widget summary:', err?.code || err?.message || err);
+    return jsonResponse({ ok: false, error: 'Failed to read widget summary' }, 500);
   }
 }
 

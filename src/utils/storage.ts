@@ -1,3 +1,4 @@
+import { refreshAndroidWidgets, syncAndroidApiToken } from './nativeAndroid';
 import {
   createDefaultPinnedWidgets,
   createDefaultReminderSettings,
@@ -97,6 +98,7 @@ export function setApiToken(token: string): void {
     } else {
       localStorage.removeItem(API_TOKEN_KEY);
     }
+    syncAndroidApiToken(trimmed);
   } catch {
     // ignore storage quota errors
   }
@@ -307,6 +309,7 @@ export async function savePlannerData(data: PlannerData): Promise<{
       };
       const resolvedBackend: StorageBackend =
         json.storage === 'mongodb' ? 'mongodb' : 'disk';
+      refreshAndroidWidgets();
       return { backend: resolvedBackend, savedAt: json.savedAt || stamped.updatedAt };
     }
     if (res.status === 401) {

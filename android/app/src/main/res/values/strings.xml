@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Goal Planner 2027</string>
+    <string name="widget_dashboard_label">Goal Planner Dashboard</string>
+    <string name="widget_dashboard_desc">Live 2027 progress: Overall %, Prayers, Quran Hifz, Books &amp; Weight</string>
+</resources>

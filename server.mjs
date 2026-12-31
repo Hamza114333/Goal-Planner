@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   handleDataRequest,
   handleHealthRequest,
+  handleWidgetRequest,
   nodeRequestToWebRequest,
   sendWebResponseToNode,
 } from './api/_lib/planner-api.mjs';
@@ -39,7 +40,7 @@ const server = http.createServer(async (req, res) => {
   const origin = `http://${req.headers.host || `${HOST}:${PORT}`}`;
   const url = new URL(req.url || '/', origin);
 
-  if (url.pathname === '/api/health' || url.pathname === '/api/data') {
+  if (url.pathname === '/api/health' || url.pathname === '/api/data' || url.pathname === '/api/widget') {
     try {
       const webReq = await nodeRequestToWebRequest(req, origin);
       const handlerOpts = {
@@ -49,6 +50,8 @@ const server = http.createServer(async (req, res) => {
       const webRes =
         url.pathname === '/api/health'
           ? await handleHealthRequest(webReq, handlerOpts)
+          : url.pathname === '/api/widget'
+          ? await handleWidgetRequest(webReq, handlerOpts)
           : await handleDataRequest(webReq, handlerOpts);
       await sendWebResponseToNode(res, webRes);
     } catch (err) {
