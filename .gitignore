@@ -6,7 +6,7 @@ dist/
 tsconfig.tsbuildinfo
 
 # Personal local planner data (keep private, never commit)
-data/
+/data/
 *.tmp
 
 # Environment variables & secrets
