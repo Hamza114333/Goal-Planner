@@ -14,7 +14,15 @@ import { InstallAppModal } from './components/pwa/InstallAppModal';
 import { SettingsView } from './components/settings/SettingsView';
 import { createDemoPlannerData, createEmptyPlannerData } from './data/defaults';
 import { FamilyTab, HabitTab, NavSection, PLANNER_YEAR, PlannerData } from './types';
-import { BeforeInstallPromptEvent, isStandaloneMode } from './utils/pwa';
+import {
+  BeforeInstallPromptEvent,
+  detectInstallPlatform,
+  dismissAutoInstallBanner,
+  getApkDownloadUrl,
+  isStandaloneMode,
+  shouldAutoShowInstallBanner,
+  triggerApkDownload,
+} from './utils/pwa';
 import { StorageBackend, loadPlannerData, savePlannerData } from './utils/storage';
 
 const SECTION_TITLES: Record<NavSection, string> = {
@@ -40,6 +48,8 @@ export function App() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandaloneMode());
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [apkDownloadStarted, setApkDownloadStarted] = useState(false);
+  const [showAutoPrompt, setShowAutoPrompt] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [realDataBackup, setRealDataBackup] = useState<PlannerData | null>(null);
 
@@ -80,6 +90,7 @@ export function App() {
     const handleInstalled = () => {
       setInstallPrompt(null);
       setIsInstalled(true);
+      setShowAutoPrompt(false);
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleInstalled);
@@ -89,6 +100,25 @@ export function App() {
     };
   }, []);
 
+  // Automatically surface the compact install action banner shortly after load when not installed
+  useEffect(() => {
+    if (isInstalled || !shouldAutoShowInstallBanner()) return;
+    const timer = window.setTimeout(() => {
+      setShowAutoPrompt(true);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [isInstalled]);
+
+  const handleDownloadApk = () => {
+    const apkUrl = getApkDownloadUrl();
+    if (!apkUrl) return;
+    const started = triggerApkDownload(apkUrl);
+    if (started) {
+      setApkDownloadStarted(true);
+      setInstallModalOpen(true);
+    }
+  };
+
   const handlePromptNativeInstall = async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -96,13 +126,20 @@ export function App() {
     if (choice.outcome === 'accepted') {
       setIsInstalled(true);
       setInstallModalOpen(false);
+      setShowAutoPrompt(false);
     }
     setInstallPrompt(null);
   };
 
   const handleInstallApp = async () => {
+    setShowAutoPrompt(false);
     if (installPrompt && !isInstalled) {
       await handlePromptNativeInstall();
+      return;
+    }
+    const apkUrl = getApkDownloadUrl();
+    if (!isInstalled && apkUrl && detectInstallPlatform() === 'android') {
+      handleDownloadApk();
       return;
     }
     setInstallModalOpen(true);
@@ -380,7 +417,11 @@ export function App() {
       {/* Fixed bottom Install App bar shown on all non-installed mobile/tablet screens */}
       {!isInstalled && (
         <div
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-4 pt-2.5 bg-surface/95 backdrop-blur-md border-t border-borderc shadow-[0_-6px_24px_rgba(0,0,0,0.08)]"
+          className={`lg:hidden fixed bottom-0 inset-x-0 z-40 px-4 pt-2.5 bg-surface/95 backdrop-blur-md border-t transition-shadow ${
+            showAutoPrompt
+              ? 'border-emeraldBrand-500 shadow-[0_-10px_32px_rgba(15,110,86,0.22)]'
+              : 'border-borderc shadow-[0_-6px_24px_rgba(0,0,0,0.08)]'
+          }`}
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
@@ -392,20 +433,71 @@ export function App() {
               />
               <div className="min-w-0">
                 <div className="text-xs font-display font-bold text-ink truncate">
-                  Install Goal Planner
+                  {showAutoPrompt ? 'Install Goal Planner Now' : 'Install Goal Planner'}
                 </div>
                 <div className="text-[11px] text-ink-muted truncate">
-                  Add to home screen for app mode
+                  {installPrompt
+                    ? 'Tap to install automatically'
+                    : getApkDownloadUrl() && detectInstallPlatform() === 'android'
+                    ? 'Tap to auto-download Android APK'
+                    : 'Add to home screen for app mode'}
                 </div>
               </div>
             </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {showAutoPrompt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissAutoInstallBanner();
+                    setShowAutoPrompt(false);
+                  }}
+                  className="px-2.5 py-2 rounded-xl text-[11px] font-semibold text-ink-muted hover:bg-surface-muted"
+                >
+                  Later
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emeraldBrand-600 hover:bg-emeraldBrand-700 text-white text-xs font-semibold shadow-sm shrink-0 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Install App
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-shown compact bottom-right desktop prompt when not installed */}
+      {!isInstalled && showAutoPrompt && (
+        <div className="hidden lg:flex fixed bottom-5 right-5 z-40 items-center gap-3 p-3.5 rounded-2xl bg-surface border border-emeraldBrand-300 dark:border-emeraldBrand-700 shadow-2xl max-w-sm">
+          <img src="/icons/icon-192.png" alt="Goal Planner" className="w-10 h-10 rounded-xl shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-display font-bold text-ink">Install Goal Planner App</div>
+            <div className="text-[11px] text-ink-muted">
+              {installPrompt ? '1-click install for instant desktop access.' : 'Quick access without browser tabs.'}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                dismissAutoInstallBanner();
+                setShowAutoPrompt(false);
+              }}
+              className="px-2 py-1.5 rounded-lg text-[11px] font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              Later
+            </button>
             <button
               type="button"
               onClick={handleInstallApp}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emeraldBrand-600 hover:bg-emeraldBrand-700 text-white text-xs font-semibold shadow-sm shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emeraldBrand-600 hover:bg-emeraldBrand-700 text-white text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
-              Install App
+              Install
             </button>
           </div>
         </div>
@@ -416,7 +508,9 @@ export function App() {
         onClose={() => setInstallModalOpen(false)}
         canPromptInstall={Boolean(installPrompt)}
         isInstalled={isInstalled}
+        apkDownloadStarted={apkDownloadStarted}
         onPromptInstall={handlePromptNativeInstall}
+        onDownloadApk={handleDownloadApk}
       />
     </div>
   );

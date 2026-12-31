@@ -11,6 +11,42 @@ export function getApkDownloadUrl(): string {
   return typeof configured === 'string' ? configured.trim() : '';
 }
 
+export function triggerApkDownload(url: string): boolean {
+  if (typeof document === 'undefined' || !url.trim()) return false;
+  const anchor = document.createElement('a');
+  anchor.href = url.trim();
+  anchor.setAttribute('download', '');
+  anchor.rel = 'noopener noreferrer';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  return true;
+}
+
+const AUTO_INSTALL_DISMISS_KEY = 'planner_2027_install_dismissed_at';
+const DISMISS_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function shouldAutoShowInstallBanner(): boolean {
+  if (typeof window === 'undefined' || isStandaloneMode()) return false;
+  try {
+    const raw = localStorage.getItem(AUTO_INSTALL_DISMISS_KEY);
+    if (!raw) return true;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return true;
+    return Date.now() - ts > DISMISS_TTL_MS;
+  } catch {
+    return true;
+  }
+}
+
+export function dismissAutoInstallBanner(): void {
+  try {
+    localStorage.setItem(AUTO_INSTALL_DISMISS_KEY, String(Date.now()));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function isStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
   const mediaMatch = window.matchMedia?.('(display-mode: standalone)').matches;
