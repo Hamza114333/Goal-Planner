@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Menu } from 'lucide-react';
+import { Menu, Download } from 'lucide-react';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { AudioBooksEntryView } from './components/entries/AudioBooksEntryView';
 import { BooksEntryView } from './components/entries/BooksEntryView';
@@ -10,6 +10,7 @@ import { PrayersEntryView } from './components/entries/PrayersEntryView';
 import { SkillsEntryView } from './components/entries/SkillsEntryView';
 import { WeightEntryView } from './components/entries/WeightEntryView';
 import { Sidebar } from './components/layout/Sidebar';
+import { InstallAppModal } from './components/pwa/InstallAppModal';
 import { SettingsView } from './components/settings/SettingsView';
 import { createDemoPlannerData, createEmptyPlannerData } from './data/defaults';
 import { FamilyTab, HabitTab, NavSection, PLANNER_YEAR, PlannerData } from './types';
@@ -38,6 +39,7 @@ export function App() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandaloneMode());
+  const [installModalOpen, setInstallModalOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [realDataBackup, setRealDataBackup] = useState<PlannerData | null>(null);
 
@@ -87,14 +89,23 @@ export function App() {
     };
   }, []);
 
-  const handleInstallApp = async () => {
+  const handlePromptNativeInstall = async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     if (choice.outcome === 'accepted') {
       setIsInstalled(true);
+      setInstallModalOpen(false);
     }
     setInstallPrompt(null);
+  };
+
+  const handleInstallApp = async () => {
+    if (installPrompt && !isInstalled) {
+      await handlePromptNativeInstall();
+      return;
+    }
+    setInstallModalOpen(true);
   };
 
   const reloadFromApi = async () => {
@@ -221,7 +232,7 @@ export function App() {
         backend={backend}
         saveState={saveState}
         isDemoMode={isDemoMode}
-        canInstallApp={Boolean(installPrompt) && !isInstalled}
+        isInstalled={isInstalled}
         onInstallApp={handleInstallApp}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -243,13 +254,28 @@ export function App() {
               {SECTION_TITLES[active]}
             </div>
           </div>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emeraldBrand-50 text-emeraldBrand-700 dark:bg-emeraldBrand-900/50 dark:text-emeraldBrand-200">
-            {PLANNER_YEAR}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-colors ${
+                isInstalled
+                  ? 'bg-emeraldBrand-50 text-emeraldBrand-700 dark:bg-emeraldBrand-900/50 dark:text-emeraldBrand-200'
+                  : 'bg-emeraldBrand-600 text-white hover:bg-emeraldBrand-700'
+              }`}
+              aria-label="Install app"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{isInstalled ? 'Installed' : 'Install'}</span>
+            </button>
+            <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emeraldBrand-50 text-emeraldBrand-700 dark:bg-emeraldBrand-900/50 dark:text-emeraldBrand-200">
+              {PLANNER_YEAR}
+            </span>
+          </div>
         </header>
 
         {/* Main view container */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1440px] w-full mx-auto">
+        <main className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 ${isInstalled ? 'pb-8' : 'pb-24'} lg:py-8 max-w-[1440px] w-full mx-auto`}>
           {active === 'dashboard' && (
             <DashboardView
               data={data}
@@ -350,6 +376,48 @@ export function App() {
           )}
         </main>
       </div>
+
+      {/* Fixed bottom Install App bar shown on all non-installed mobile/tablet screens */}
+      {!isInstalled && (
+        <div
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-4 pt-2.5 bg-surface/95 backdrop-blur-md border-t border-borderc shadow-[0_-6px_24px_rgba(0,0,0,0.08)]"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/icons/icon-192.png"
+                alt="Goal Planner"
+                className="w-9 h-9 rounded-xl shadow-sm shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-display font-bold text-ink truncate">
+                  Install Goal Planner
+                </div>
+                <div className="text-[11px] text-ink-muted truncate">
+                  Add to home screen for app mode
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emeraldBrand-600 hover:bg-emeraldBrand-700 text-white text-xs font-semibold shadow-sm shrink-0 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install App
+            </button>
+          </div>
+        </div>
+      )}
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        canPromptInstall={Boolean(installPrompt)}
+        isInstalled={isInstalled}
+        onPromptInstall={handlePromptNativeInstall}
+      />
     </div>
   );
 }

@@ -238,14 +238,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ? 'In Safari, tap Share and choose "Add to Home Screen".'
                 : 'Open your browser menu and choose "Install app" or "Add to Home Screen".'}
             </p>
-            {canInstallApp && !isInstalled && (
+            {!isInstalled && (
               <button
                 type="button"
                 onClick={onInstallApp}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emeraldBrand-600 text-white text-xs font-semibold hover:bg-emeraldBrand-700 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                Install Web App
+                {canInstallApp ? 'Install Web App' : 'How to Install'}
               </button>
             )}
           </div>

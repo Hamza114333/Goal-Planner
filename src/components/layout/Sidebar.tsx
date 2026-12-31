@@ -28,7 +28,7 @@ interface SidebarProps {
   backend: StorageBackend;
   saveState: 'idle' | 'saving' | 'saved';
   isDemoMode: boolean;
-  canInstallApp: boolean;
+  isInstalled: boolean;
   onInstallApp: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -103,7 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   backend,
   saveState,
   isDemoMode,
-  canInstallApp,
+  isInstalled,
   onInstallApp,
   mobileOpen,
   onCloseMobile,
@@ -245,15 +245,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        {canInstallApp && (
-          <button
-            onClick={onInstallApp}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-emeraldBrand-600 text-white hover:bg-emeraldBrand-700 transition-colors text-xs font-semibold shadow-sm"
-          >
-            <span>Install Planner App</span>
-            <Download className="w-4 h-4" />
-          </button>
-        )}
+        <button
+          onClick={onInstallApp}
+          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-colors text-xs font-semibold shadow-sm ${
+            isInstalled
+              ? 'bg-emeraldBrand-50 text-emeraldBrand-700 border border-emeraldBrand-200 dark:bg-emeraldBrand-900/40 dark:text-emeraldBrand-200 dark:border-emeraldBrand-700/60'
+              : 'bg-emeraldBrand-600 text-white hover:bg-emeraldBrand-700'
+          }`}
+        >
+          <span>{isInstalled ? 'App Installed' : 'Install App'}</span>
+          {isInstalled ? <CheckCircle2 className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+        </button>
 
         <button
           onClick={onToggleDark}

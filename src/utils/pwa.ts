@@ -4,6 +4,8 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
+export type InstallPlatform = 'ios-safari' | 'ios-other' | 'android' | 'desktop';
+
 export function getApkDownloadUrl(): string {
   const configured = import.meta.env.VITE_APK_URL;
   return typeof configured === 'string' ? configured.trim() : '';
@@ -19,7 +21,24 @@ export function isStandaloneMode(): boolean {
 export function isIosDevice(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = window.navigator.userAgent || '';
-  return /iPad|iPhone|iPod/.test(ua) && !(window as unknown as { MSStream?: unknown }).MSStream;
+  return (
+    (/iPad|iPhone|iPod/.test(ua) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1)) &&
+    !(window as unknown as { MSStream?: unknown }).MSStream
+  );
+}
+
+export function detectInstallPlatform(): InstallPlatform {
+  if (typeof window === 'undefined') return 'desktop';
+  const ua = window.navigator.userAgent || '';
+  if (isIosDevice()) {
+    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    return isSafari ? 'ios-safari' : 'ios-other';
+  }
+  if (/Android/i.test(ua)) {
+    return 'android';
+  }
+  return 'desktop';
 }
 
 export function registerServiceWorker(): void {
